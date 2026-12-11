@@ -23,9 +23,77 @@
       overflow: hidden;
     }
 
-    /* 緊急地震速報時の全画面点滅アラート */
-    body.eew-active {
+    /* 夜間省電力モード（暗転＆低コントラスト化。緊急地震速報時は解除） */
+    body.night-mode {
+      background-color: #000000;
+      color: #8b949e;
+    }
+    body.night-mode .card {
+      background-color: #07090c;
+      border-color: #161b22;
+    }
+    body.night-mode .topbar {
+      border-bottom-color: #161b22;
+    }
+    body.night-mode .badge,
+    body.night-mode .btn {
+      background-color: #0d1117;
+      border-color: #21262d;
+      color: #6e7681;
+    }
+    body.night-mode .badge.ok {
+      background-color: #0a190e;
+      color: #2ea043;
+      border-color: #196c2e;
+    }
+    body.night-mode .badge.warn {
+      background-color: #1f1400;
+      color: #9e6a03;
+      border-color: #6e4600;
+    }
+    body.night-mode .clock-sec {
+      display: none;
+    }
+    body.night-mode .clock-date,
+    body.night-mode .eew-status-desc,
+    body.night-mode .quake-place {
+      color: #8b949e;
+    }
+    body.night-mode .eew-banner {
+      background-color: #0d1117;
+      border-color: #161b22;
+    }
+    body.night-mode .weather-icon {
+      opacity: 0.55;
+    }
+    body.night-mode .temp-max { color: #b8534d; }
+    body.night-mode .temp-min { color: #4c82b8; }
+    body.night-mode .pop-val { color: #3872b0; }
+
+    /* 夜間用オーバーレイ（さらに眩しさを抑える） */
+    .night-dimmer {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background-color: rgba(0, 0, 0, 0.45);
+      pointer-events: none;
+      z-index: 50;
+    }
+    body.night-mode .night-dimmer {
+      display: block;
+    }
+    body.eew-active .night-dimmer {
+      display: none;
+    }
+
+    /* 緊急地震速報時の全画面点滅アラート（夜間モードより優先） */
+    body.eew-active,
+    body.night-mode.eew-active {
       background-color: #7f1d1d;
+      color: #ffffff;
       -webkit-animation: eewFlash 1s infinite;
       animation: eewFlash 1s infinite;
     }
@@ -41,6 +109,8 @@
     }
 
     .container {
+      position: relative;
+      z-index: 10;
       width: 100%;
       height: 100%;
       padding: 16px 20px;
@@ -68,14 +138,16 @@
       display: flex;
       -webkit-align-items: center;
       align-items: center;
+      -webkit-flex-wrap: wrap;
+      flex-wrap: wrap;
     }
     .badge {
       display: inline-block;
-      padding: 6px 12px;
+      padding: 6px 10px;
       border-radius: 6px;
-      font-size: 13px;
+      font-size: 12px;
       font-weight: bold;
-      margin-right: 10px;
+      margin-right: 8px;
       background-color: #21262d;
       color: #8b949e;
       border: 1px solid #30363d;
@@ -101,6 +173,8 @@
       display: flex;
       -webkit-align-items: center;
       align-items: center;
+      -webkit-flex-shrink: 0;
+      flex-shrink: 0;
     }
     .btn {
       appearance: none;
@@ -108,20 +182,16 @@
       border: 1px solid #30363d;
       background-color: #21262d;
       color: #f0f6fc;
-      padding: 8px 14px;
+      padding: 8px 12px;
       border-radius: 6px;
-      font-size: 14px;
+      font-size: 13px;
       font-weight: bold;
-      margin-left: 8px;
+      margin-left: 6px;
       cursor: pointer;
     }
     .btn-primary {
       background-color: #1f6feb;
       border-color: #388bfd;
-    }
-    .btn-danger {
-      background-color: #da3633;
-      border-color: #f85149;
     }
 
     /* メイン2カラム（iPad横画面最適化） */
@@ -251,6 +321,7 @@
     .eew-banner.alert {
       background-color: #991b1b;
       border-color: #fca5a5;
+      color: #ffffff;
     }
     .eew-status-title {
       font-size: 20px;
@@ -261,6 +332,9 @@
       font-size: 15px;
       color: #c9d1d9;
       line-height: 1.4;
+    }
+    .eew-banner.alert .eew-status-desc {
+      color: #fee2e2;
     }
 
     .quake-list {
@@ -349,16 +423,20 @@
   </style>
 </head>
 <body>
+  <div class="night-dimmer"></div>
+
   <div class="container">
     <!-- 上部ステータス＆コントロール -->
     <div class="topbar">
       <div class="status-group">
         <span id="badge-ws" class="badge warn">地震監視: 接続中...</span>
-        <span id="badge-audio" class="badge warn">音声アラーム: 未有効</span>
+        <span id="badge-audio" class="badge warn">音声: 未有効</span>
         <span id="badge-weather" class="badge">天気: 読込中</span>
+        <span id="badge-night" class="badge">表示: 通常</span>
       </div>
       <div class="btn-group">
-        <button id="btn-audio" class="btn btn-primary" type="button">音声を有効化</button>
+        <button id="btn-audio" class="btn btn-primary" type="button">音声有効化</button>
+        <button id="btn-night" class="btn" type="button">夜間切替</button>
         <button id="btn-test-eew" class="btn" type="button">テスト鳴動</button>
         <button id="btn-reload" class="btn" type="button">更新</button>
       </div>
@@ -420,36 +498,99 @@
 
   <script>
     /* =====================================================================
-     * 設定項目（お住まいの地域に合わせて変更してください）
+     * 設定項目（お住まいの地域・夜間時間帯に合わせて変更してください）
      * 気象庁エリアコード例:
      *   徳島県: 360000 / 東京都: 130000 / 大阪府: 270000 / 愛知県: 230000
      * ===================================================================== */
     var CONFIG = {
       JMA_AREA_CODE: "360000",          // 気象庁 都道府県コード（360000 = 徳島県）
       WEATHER_REFRESH_MS: 30 * 60 * 1000, // 天気更新間隔（30分）
-      QUAKE_POLL_MS: 60 * 1000,         // WebSocket切断時のフォールバック確認間隔（60秒）
-      EEW_DISPLAY_MS: 90 * 1000         // 緊急地震速報アラート表示維持時間（90秒）
+      QUAKE_POLL_MS: 60 * 1000,         // 履歴確認間隔（60秒）
+      EEW_DISPLAY_MS: 90 * 1000,        // 緊急地震速報アラート表示維持時間（90秒）
+      NIGHT_START_HOUR: 23,             // 夜間省電力モード開始時（23時）
+      NIGHT_END_HOUR: 6                 // 夜間省電力モード終了時（6時）
     };
 
     var audioCtx = null;
     var audioEnabled = false;
     var ws = null;
     var eewTimer = null;
+    var clockTimer = null;
     var alarmInterval = null;
     var lastAlertId = "";
+    var isEEWActive = false;
+    var isNightMode = false;
+    var manualNightOverride = null; // null: 自動, true: 強制夜間, false: 強制通常
 
-    /* --- 1. デジタル時計 --- */
+    /* --- 0. 夜間省電力モード判定 --- */
+    function checkNightSchedule() {
+      if (manualNightOverride !== null) {
+        return manualNightOverride;
+      }
+      var h = new Date().getHours();
+      if (CONFIG.NIGHT_START_HOUR > CONFIG.NIGHT_END_HOUR) {
+        return h >= CONFIG.NIGHT_START_HOUR || h < CONFIG.NIGHT_END_HOUR;
+      }
+      return h >= CONFIG.NIGHT_START_HOUR && h < CONFIG.NIGHT_END_HOUR;
+    }
+
+    function applyBodyClass() {
+      var cls = "";
+      if (isNightMode) cls += "night-mode ";
+      if (isEEWActive) cls += "eew-active";
+      document.body.className = cls.replace(/\s+$/, "");
+    }
+
+    function updateNightState() {
+      var nextNight = checkNightSchedule();
+      if (nextNight !== isNightMode) {
+        isNightMode = nextNight;
+        applyBodyClass();
+        var badge = document.getElementById("badge-night");
+        if (isNightMode) {
+          badge.textContent = "表示: 夜間省電力";
+          badge.className = "badge warn";
+        } else {
+          badge.textContent = "表示: 通常";
+          badge.className = "badge";
+          // 昼間モードへ復帰したら最新天気を取得
+          fetchWeather();
+        }
+      }
+    }
+
+    /* --- 1. デジタル時計（夜間は1分更新に間引き） --- */
     function pad2(n) {
       return n < 10 ? "0" + n : "" + n;
     }
 
-    function updateClock() {
+    function renderClock() {
       var now = new Date();
       var days = ["日", "月", "火", "水", "木", "金", "土"];
       document.getElementById("clock-hm").textContent = pad2(now.getHours()) + ":" + pad2(now.getMinutes());
-      document.getElementById("clock-s").textContent = pad2(now.getSeconds());
+      if (!isNightMode) {
+        document.getElementById("clock-s").textContent = pad2(now.getSeconds());
+      }
       document.getElementById("clock-date").textContent =
         now.getFullYear() + "年" + (now.getMonth() + 1) + "月" + now.getDate() + "日（" + days[now.getDay()] + "）";
+    }
+
+    function scheduleNextClockTick() {
+      if (clockTimer) clearTimeout(clockTimer);
+      updateNightState();
+      renderClock();
+
+      var now = new Date();
+      var delay;
+      if (isNightMode) {
+        // 夜間は次の「00秒」まで待機し、1分ごとのみCPUを起こす
+        delay = (60 - now.getSeconds()) * 1000 - now.getMilliseconds() + 50;
+      } else {
+        // 昼間は1秒ごとに更新
+        delay = 1000 - now.getMilliseconds() + 20;
+      }
+      if (delay < 50) delay = 50;
+      clockTimer = setTimeout(scheduleNextClockTick, delay);
     }
 
     /* --- 2. Web Audio API（iOS 12 Safari互換） --- */
@@ -466,11 +607,10 @@
         if (audioCtx.state === "suspended") {
           audioCtx.resume();
         }
-        // 無音に近い確認音を鳴らしてiOSの音声ロックを解除
         playBeep(880, 0.08, 0.05);
         audioEnabled = true;
         var badge = document.getElementById("badge-audio");
-        badge.textContent = "音声アラーム: 有効";
+        badge.textContent = "音声: 有効";
         badge.className = "badge ok";
         document.getElementById("btn-audio").style.display = "none";
       } catch (e) {
@@ -499,7 +639,6 @@
       stopAlarmSound();
       var step = 0;
       function tick() {
-        // 2音を交互に鳴動
         playBeep(step % 2 === 0 ? 1046 : 784, 0.25, 0.4);
         step++;
       }
@@ -514,7 +653,7 @@
       }
     }
 
-    /* --- 3. 気象庁 天気予報JSON取得（ES5 XHR） --- */
+    /* --- 3. 気象庁 天気予報JSON取得（夜間は自動取得をスキップ） --- */
     function weatherCodeToIcon(code) {
       if (!code) return "❓";
       var head = String(code).charAt(0);
@@ -525,7 +664,11 @@
       return "🌤️";
     }
 
-    function fetchWeather() {
+    function fetchWeather(force) {
+      if (!force && isNightMode) {
+        // 夜間省電力中は天気の定期通信をスキップ
+        return;
+      }
       var xhr = new XMLHttpRequest();
       var url = "https://www.jma.go.jp/bosai/forecast/data/forecast/" + CONFIG.JMA_AREA_CODE + ".json?_=" + new Date().getTime();
       xhr.open("GET", url, true);
@@ -561,13 +704,11 @@
         document.getElementById("weather-icon").textContent = weatherCodeToIcon(code);
       }
 
-      // 降水確率
       var ts1 = data[0].timeSeries[1];
       if (ts1 && ts1.areas && ts1.areas[0] && ts1.areas[0].pops && ts1.areas[0].pops.length > 0) {
         document.getElementById("pop-val").textContent = ts1.areas[0].pops[0] + "%";
       }
 
-      // 気温（時間帯により最低/最高が配列内の別位置に入るため補完）
       var ts2 = data[0].timeSeries[2];
       var minT = "--";
       var maxT = "--";
@@ -609,7 +750,11 @@
       return "shindo-low";
     }
 
-    function fetchQuakeHistory() {
+    function fetchQuakeHistory(force) {
+      // 夜間はWebSocket待機のみに絞り、定期RESTポーリングを間引く
+      if (!force && isNightMode && ws && ws.readyState === 1) {
+        return;
+      }
       var xhr = new XMLHttpRequest();
       var url = "https://api.p2pquake.net/v2/history?codes=551&limit=6&_=" + new Date().getTime();
       xhr.open("GET", url, true);
@@ -669,7 +814,8 @@
       if (id && id === lastAlertId) return;
       if (id) lastAlertId = id;
 
-      document.body.className = "eew-active";
+      isEEWActive = true;
+      applyBodyClass();
       var banner = document.getElementById("eew-banner");
       banner.className = "eew-banner alert";
       document.getElementById("eew-title").textContent = title;
@@ -682,7 +828,8 @@
     }
 
     function clearEEWAlert() {
-      document.body.className = "";
+      isEEWActive = false;
+      applyBodyClass();
       var banner = document.getElementById("eew-banner");
       banner.className = "eew-banner";
       document.getElementById("eew-title").textContent = "現在、緊急地震速報は発表されていません";
@@ -695,13 +842,12 @@
       try {
         ws = new WebSocket("wss://api.p2pquake.net/v2/ws");
         ws.onopen = function () {
-          badge.textContent = "地震監視: 接続中(リアルタイム)";
+          badge.textContent = "地震監視: 接続中";
           badge.className = "badge ok";
         };
         ws.onmessage = function (event) {
           try {
             var data = JSON.parse(event.data);
-            // 554: 緊急地震速報 発表検出, 556: 緊急地震速報（警報）
             if (data.code === 554 || data.code === 556) {
               var hypoName = (data.earthquake && data.earthquake.hypocenter && data.earthquake.hypocenter.name)
                 ? data.earthquake.hypocenter.name
@@ -709,7 +855,7 @@
               var msg = "震源地: " + hypoName + " / 強い揺れに警戒してください。";
               triggerEEWAlert("【緊急地震速報】", msg, data.id);
             } else if (data.code === 551) {
-              fetchQuakeHistory();
+              fetchQuakeHistory(true);
             } else if (data.code === 552) {
               triggerEEWAlert("【津波予報発表】", "津波情報が発表されました。最新の避難情報を確認してください。", data.id);
             }
@@ -732,24 +878,29 @@
 
     /* --- 5. イベント登録＆初期化 --- */
     document.getElementById("btn-audio").addEventListener("click", initAudio);
+    document.getElementById("btn-night").addEventListener("click", function () {
+      manualNightOverride = !isNightMode;
+      scheduleNextClockTick();
+    });
     document.getElementById("btn-test-eew").addEventListener("click", function () {
       if (!audioEnabled) initAudio();
       triggerEEWAlert("【テスト】緊急地震速報", "これは動作テストです。90秒後または「更新」で通常表示に戻ります。", "test-" + new Date().getTime());
     });
     document.getElementById("btn-reload").addEventListener("click", function () {
+      manualNightOverride = null; // 自動スケジュールに戻す
       clearEEWAlert();
-      fetchWeather();
-      fetchQuakeHistory();
+      scheduleNextClockTick();
+      fetchWeather(true);
+      fetchQuakeHistory(true);
     });
 
-    updateClock();
-    setInterval(updateClock, 1000);
+    scheduleNextClockTick();
 
-    fetchWeather();
-    setInterval(fetchWeather, CONFIG.WEATHER_REFRESH_MS);
+    fetchWeather(true);
+    setInterval(function () { fetchWeather(false); }, CONFIG.WEATHER_REFRESH_MS);
 
-    fetchQuakeHistory();
-    setInterval(fetchQuakeHistory, CONFIG.QUAKE_POLL_MS);
+    fetchQuakeHistory(true);
+    setInterval(function () { fetchQuakeHistory(false); }, CONFIG.QUAKE_POLL_MS);
 
     connectWebSocket();
   </script>
