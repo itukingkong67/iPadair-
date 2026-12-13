@@ -182,9 +182,9 @@
       border: 1px solid #30363d;
       background-color: #21262d;
       color: #f0f6fc;
-      padding: 8px 12px;
+      padding: 8px 11px;
       border-radius: 6px;
-      font-size: 13px;
+      font-size: 12px;
       font-weight: bold;
       margin-left: 6px;
       cursor: pointer;
@@ -403,6 +403,105 @@
       text-align: right;
     }
 
+    /* =====================================================================
+     * 毎正時 新幹線通過アニメーション＆通過前警告バナー
+     * ===================================================================== */
+    .train-stage {
+      display: none;
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 104px;
+      pointer-events: none;
+      z-index: 40;
+      overflow: hidden;
+      background: -webkit-linear-gradient(top, rgba(13, 17, 23, 0) 0%, rgba(13, 17, 23, 0.9) 45%, rgba(13, 17, 23, 0.98) 100%);
+      background: linear-gradient(to bottom, rgba(13, 17, 23, 0) 0%, rgba(13, 17, 23, 0.9) 45%, rgba(13, 17, 23, 0.98) 100%);
+    }
+    .train-stage.warning,
+    .train-stage.running {
+      display: block;
+    }
+    .train-label {
+      position: absolute;
+      left: 20px;
+      top: 8px;
+      padding: 5px 12px;
+      border-radius: 6px;
+      background-color: rgba(22, 27, 34, 0.94);
+      border: 1px solid #30363d;
+      color: #f0f6fc;
+      font-size: 13px;
+      font-weight: bold;
+      letter-spacing: 0.04em;
+    }
+    .train-stage.warning .train-label {
+      background-color: #422006;
+      border-color: #eab308;
+      color: #fef08a;
+    }
+    .train-yellow-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 20px;
+      height: 3px;
+      background-color: #eab308;
+      opacity: 0.85;
+    }
+    .train-track {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 12px;
+      height: 4px;
+      background-color: #6e7681;
+      border-top: 1px solid #c9d1d9;
+    }
+    .train-ties {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 7px;
+      height: 5px;
+      background-image: -webkit-repeating-linear-gradient(left, #30363d 0px, #30363d 8px, transparent 8px, transparent 18px);
+      background-image: repeating-linear-gradient(to right, #30363d 0px, #30363d 8px, transparent 8px, transparent 18px);
+    }
+    .train-consist {
+      position: absolute;
+      bottom: 16px;
+      left: 0;
+      width: 560px;
+      height: 52px;
+      -webkit-transform: translate3d(-580px, 0, 0);
+      transform: translate3d(-580px, 0, 0);
+    }
+    .train-stage.running .train-consist {
+      -webkit-animation: shinkansenPassRight 5.2s linear 1 forwards;
+      animation: shinkansenPassRight 5.2s linear 1 forwards;
+    }
+    @-webkit-keyframes shinkansenPassRight {
+      0% {
+        -webkit-transform: translate3d(-580px, 0, 0);
+        transform: translate3d(-580px, 0, 0);
+      }
+      100% {
+        -webkit-transform: translate3d(1180px, 0, 0);
+        transform: translate3d(1180px, 0, 0);
+      }
+    }
+    @keyframes shinkansenPassRight {
+      0% {
+        -webkit-transform: translate3d(-580px, 0, 0);
+        transform: translate3d(-580px, 0, 0);
+      }
+      100% {
+        -webkit-transform: translate3d(1180px, 0, 0);
+        transform: translate3d(1180px, 0, 0);
+      }
+    }
+
     /* 縦向き（ポートレート）時のフォールバック */
     @media screen and (orientation: portrait) {
       .main {
@@ -425,6 +524,15 @@
 <body>
   <div class="night-dimmer"></div>
 
+  <!-- 毎正時 新幹線通過アニメーション用ステージ -->
+  <div id="train-stage" class="train-stage">
+    <div id="train-label" class="train-label">危ないですから、黄色い線の内側までお下がりください。</div>
+    <div class="train-yellow-line"></div>
+    <div class="train-ties"></div>
+    <div class="train-track"></div>
+    <div id="train-consist" class="train-consist"></div>
+  </div>
+
   <div class="container">
     <!-- 上部ステータス＆コントロール -->
     <div class="topbar">
@@ -437,7 +545,8 @@
       <div class="btn-group">
         <button id="btn-audio" class="btn btn-primary" type="button">音声有効化</button>
         <button id="btn-night" class="btn" type="button">夜間切替</button>
-        <button id="btn-test-eew" class="btn" type="button">テスト鳴動</button>
+        <button id="btn-test-train" class="btn" type="button">新幹線テスト</button>
+        <button id="btn-test-eew" class="btn" type="button">地震テスト</button>
         <button id="btn-reload" class="btn" type="button">更新</button>
       </div>
     </div>
@@ -498,7 +607,7 @@
 
   <script>
     /* =====================================================================
-     * 設定項目（お住まいの地域・夜間時間帯に合わせて変更してください）
+     * 設定項目（お住まいの地域・夜間時間帯・新幹線演出に合わせて変更してください）
      * 気象庁エリアコード例:
      *   徳島県: 360000 / 東京都: 130000 / 大阪府: 270000 / 愛知県: 230000
      * ===================================================================== */
@@ -508,7 +617,10 @@
       QUAKE_POLL_MS: 60 * 1000,         // 履歴確認間隔（60秒）
       EEW_DISPLAY_MS: 90 * 1000,        // 緊急地震速報アラート表示維持時間（90秒）
       NIGHT_START_HOUR: 23,             // 夜間省電力モード開始時（23時）
-      NIGHT_END_HOUR: 6                 // 夜間省電力モード終了時（6時）
+      NIGHT_END_HOUR: 6,                // 夜間省電力モード終了時（6時）
+      TRAIN_CHIME_ENABLED: true,        // 毎正時の踏切音・警告アナウンスを有効にする
+      TRAIN_WARNING_TEXT: "危ないですから、黄色い線の内側までお下がりください。",
+      TRAIN_PASS_DELAY_MS: 3200         // 警告アナウンス開始から新幹線が通過し始めるまでの待機時間(ms)
     };
 
     var audioCtx = null;
@@ -516,11 +628,134 @@
     var ws = null;
     var eewTimer = null;
     var clockTimer = null;
+    var trainDelayTimer = null;
+    var trainEndTimer = null;
+    var crossingTimer = null;
     var alarmInterval = null;
     var lastAlertId = "";
+    var lastTrainHour = -1;
+    var trainTestIndex = 0;
     var isEEWActive = false;
     var isNightMode = false;
     var manualNightOverride = null; // null: 自動, true: 強制夜間, false: 強制通常
+
+    /* --- 新幹線バリエーション定義（4種類） --- */
+    var SHINKANSEN_FLEET = [
+      {
+        name: "N700S のぞみ（東海道・山陽新幹線）",
+        upperColor: "#f8fafc",
+        lowerColor: "#f8fafc",
+        stripe1: "#003399",
+        stripe2: "#0055cc",
+        cabColor: "#0f172a",
+        noseStyle: "n700"
+      },
+      {
+        name: "E5系 はやぶさ（東北新幹線）",
+        upperColor: "#00a65a",
+        lowerColor: "#f1f5f9",
+        stripe1: "#ec4899",
+        stripe2: "#ec4899",
+        cabColor: "#0f172a",
+        noseStyle: "e5"
+      },
+      {
+        name: "923形 ドクターイエロー",
+        upperColor: "#facc15",
+        lowerColor: "#facc15",
+        stripe1: "#1d4ed8",
+        stripe2: "#1d4ed8",
+        cabColor: "#0f172a",
+        noseStyle: "n700"
+      },
+      {
+        name: "E7系 かがやき（北陸新幹線）",
+        upperColor: "#f8fafc",
+        lowerColor: "#f8fafc",
+        stripe1: "#0284c7",
+        stripe2: "#b45309",
+        cabColor: "#0f172a",
+        noseStyle: "e7"
+      }
+    ];
+
+    function buildShinkansenSvg(train) {
+      var u = train.upperColor;
+      var l = train.lowerColor;
+      var s1 = train.stripe1;
+      var s2 = train.stripe2;
+      var cab = train.cabColor;
+
+      var tailCar =
+        '<g transform="translate(0, 8)">' +
+          '<path d="M8,36 Q0,36 4,24 Q14,8 42,6 L176,6 L176,36 Z" fill="' + u + '" stroke="#475569" stroke-width="1.2"/>' +
+          '<path d="M4,24 L176,24 L176,36 L8,36 Z" fill="' + l + '"/>' +
+          '<rect x="14" y="21" width="162" height="3.5" fill="' + s1 + '"/>' +
+          '<rect x="20" y="25.5" width="156" height="2" fill="' + s2 + '"/>' +
+          '<path d="M24,11 L40,11 L40,17 L18,17 Q20,13 24,11 Z" fill="' + cab + '"/>' +
+          '<rect x="52" y="12" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="70" y="12" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="88" y="12" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="106" y="12" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="124" y="12" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="142" y="12" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
+          '<circle cx="10" cy="29" r="2.2" fill="#ef4444"/>' +
+          '<rect x="28" y="36" width="128" height="4" rx="2" fill="#334155"/>' +
+        '</g>';
+
+      var midCar =
+        '<g transform="translate(180, 0)">' +
+          '<polyline points="72,14 84,5 96,14" fill="none" stroke="#94a3b8" stroke-width="1.8"/>' +
+          '<line x1="76" y1="5" x2="92" y2="5" stroke="#e2e8f0" stroke-width="2"/>' +
+          '<rect x="0" y="14" width="176" height="30" rx="2" fill="' + u + '" stroke="#475569" stroke-width="1.2"/>' +
+          '<rect x="0" y="32" width="176" height="12" fill="' + l + '"/>' +
+          '<rect x="0" y="29" width="176" height="3.5" fill="' + s1 + '"/>' +
+          '<rect x="0" y="33.5" width="176" height="2" fill="' + s2 + '"/>' +
+          '<rect x="14" y="20" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="32" y="20" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="50" y="20" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="68" y="20" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="86" y="20" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="104" y="20" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="122" y="20" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="140" y="20" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="158" y="20" width="10" height="7" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="16" y="44" width="144" height="4" rx="2" fill="#334155"/>' +
+        '</g>';
+
+      var nosePath = 'M0,6 L126,6 Q160,6 184,26 Q192,33 186,36 L0,36 Z';
+      var cabPath = 'M130,10 L152,10 Q162,12 167,18 L130,18 Z';
+      if (train.noseStyle === "e5") {
+        nosePath = 'M0,6 L112,6 Q156,7 190,28 Q196,33 190,36 L0,36 Z';
+        cabPath = 'M118,10 L144,10 Q154,12 158,18 L118,18 Z';
+      } else if (train.noseStyle === "e7") {
+        nosePath = 'M0,6 L132,6 Q164,8 186,25 Q192,32 186,36 L0,36 Z';
+        cabPath = 'M134,10 L156,10 Q166,13 170,18 L134,18 Z';
+      }
+
+      var headCar =
+        '<g transform="translate(360, 8)">' +
+          '<path d="' + nosePath + '" fill="' + u + '" stroke="#475569" stroke-width="1.2"/>' +
+          '<path d="M0,24 L182,24 Q190,31 186,36 L0,36 Z" fill="' + l + '"/>' +
+          '<rect x="0" y="21" width="174" height="3.5" fill="' + s1 + '"/>' +
+          '<rect x="0" y="25.5" width="168" height="2" fill="' + s2 + '"/>' +
+          '<path d="' + cabPath + '" fill="' + cab + '"/>' +
+          '<rect x="14" y="12" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="32" y="12" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="50" y="12" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="68" y="12" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="86" y="12" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
+          '<circle cx="176" cy="29" r="3" fill="#fef08a"/>' +
+          '<rect x="16" y="36" width="144" height="4" rx="2" fill="#334155"/>' +
+        '</g>';
+
+      var gangways =
+        '<rect x="176" y="16" width="4" height="26" fill="#334155"/>' +
+        '<rect x="356" y="16" width="4" height="26" fill="#334155"/>';
+
+      return '<svg width="560" height="52" viewBox="0 0 560 52" xmlns="http://www.w3.org/2000/svg">' +
+        tailCar + gangways + midCar + headCar + '</svg>';
+    }
 
     /* --- 0. 夜間省電力モード判定 --- */
     function checkNightSchedule() {
@@ -553,13 +788,129 @@
         } else {
           badge.textContent = "表示: 通常";
           badge.className = "badge";
-          // 昼間モードへ復帰したら最新天気を取得
-          fetchWeather();
+          fetchWeather(true);
         }
       }
     }
 
-    /* --- 1. デジタル時計（夜間は1分更新に間引き） --- */
+    /* --- 1. 警告アナウンス＋踏切音＋新幹線通過アニメーション --- */
+    function speakWarning(text) {
+      if (!CONFIG.TRAIN_CHIME_ENABLED || !audioEnabled || isEEWActive) return;
+      try {
+        if (window.speechSynthesis && window.SpeechSynthesisUtterance) {
+          window.speechSynthesis.cancel();
+          var utter = new window.SpeechSynthesisUtterance(text);
+          utter.lang = "ja-JP";
+          utter.rate = 1.0;
+          utter.pitch = 1.0;
+          utter.volume = 1.0;
+          window.speechSynthesis.speak(utter);
+        }
+      } catch (e) {}
+    }
+
+    function playCrossingStrike() {
+      if (!audioCtx || isEEWActive) return;
+      try {
+        var now = audioCtx.currentTime;
+        var freqs = [700, 755];
+        for (var i = 0; i < freqs.length; i++) {
+          var osc = audioCtx.createOscillator();
+          var gain = audioCtx.createGain();
+          osc.type = "sine";
+          osc.frequency.value = freqs[i];
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.11, now + 0.01);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.38);
+        }
+      } catch (e) {}
+    }
+
+    function startCrossingSound() {
+      if (!CONFIG.TRAIN_CHIME_ENABLED || !audioEnabled || !audioCtx || isEEWActive) return;
+      stopCrossingSound();
+      var strikes = 0;
+      var maxStrikes = 18; // 警告中〜通過終了まで約8秒間（450ms × 18回）
+      playCrossingStrike();
+      strikes++;
+      crossingTimer = setInterval(function () {
+        if (strikes >= maxStrikes || isEEWActive) {
+          stopCrossingSound();
+          return;
+        }
+        playCrossingStrike();
+        strikes++;
+      }, 450);
+    }
+
+    function stopCrossingSound() {
+      if (crossingTimer) {
+        clearInterval(crossingTimer);
+        crossingTimer = null;
+      }
+    }
+
+    function stopTrainSequence() {
+      if (trainDelayTimer) {
+        clearTimeout(trainDelayTimer);
+        trainDelayTimer = null;
+      }
+      if (trainEndTimer) {
+        clearTimeout(trainEndTimer);
+        trainEndTimer = null;
+      }
+      stopCrossingSound();
+      try {
+        if (window.speechSynthesis) {
+          window.speechSynthesis.cancel();
+        }
+      } catch (e) {}
+      document.getElementById("train-stage").className = "train-stage";
+    }
+
+    function runTrainAnimation(isTest) {
+      if (!isTest && (isNightMode || isEEWActive)) {
+        return;
+      }
+      stopTrainSequence();
+
+      var idx;
+      if (isTest) {
+        idx = trainTestIndex % SHINKANSEN_FLEET.length;
+        trainTestIndex++;
+      } else {
+        idx = new Date().getHours() % SHINKANSEN_FLEET.length;
+      }
+      var train = SHINKANSEN_FLEET[idx];
+
+      // ステップ1: 通過前の警告表示＋踏切音＋警告アナウンス
+      var stage = document.getElementById("train-stage");
+      document.getElementById("train-label").textContent = "⚠️ " + CONFIG.TRAIN_WARNING_TEXT;
+      document.getElementById("train-consist").innerHTML = buildShinkansenSvg(train);
+      stage.className = "train-stage warning";
+
+      startCrossingSound();
+      speakWarning(CONFIG.TRAIN_WARNING_TEXT);
+
+      // ステップ2: アナウンス後に新幹線を通過させる
+      trainDelayTimer = setTimeout(function () {
+        if (isEEWActive) return;
+        document.getElementById("train-label").textContent = train.name + " 通過中";
+        stage.className = "train-stage";
+        void stage.offsetWidth;
+        stage.className = "train-stage running";
+
+        trainEndTimer = setTimeout(function () {
+          stopTrainSequence();
+        }, 5500);
+      }, CONFIG.TRAIN_PASS_DELAY_MS);
+    }
+
+    /* --- 2. デジタル時計（夜間は1分更新に間引き＋毎正時トリガー） --- */
     function pad2(n) {
       return n < 10 ? "0" + n : "" + n;
     }
@@ -567,12 +918,21 @@
     function renderClock() {
       var now = new Date();
       var days = ["日", "月", "火", "水", "木", "金", "土"];
-      document.getElementById("clock-hm").textContent = pad2(now.getHours()) + ":" + pad2(now.getMinutes());
+      var h = now.getHours();
+      var m = now.getMinutes();
+
+      document.getElementById("clock-hm").textContent = pad2(h) + ":" + pad2(m);
       if (!isNightMode) {
         document.getElementById("clock-s").textContent = pad2(now.getSeconds());
       }
       document.getElementById("clock-date").textContent =
         now.getFullYear() + "年" + (now.getMonth() + 1) + "月" + now.getDate() + "日（" + days[now.getDay()] + "）";
+
+      // 毎時00分に新幹線アニメーションを実行（1時間に1回のみ発火）
+      if (m === 0 && lastTrainHour !== h) {
+        lastTrainHour = h;
+        runTrainAnimation(false);
+      }
     }
 
     function scheduleNextClockTick() {
@@ -583,17 +943,15 @@
       var now = new Date();
       var delay;
       if (isNightMode) {
-        // 夜間は次の「00秒」まで待機し、1分ごとのみCPUを起こす
         delay = (60 - now.getSeconds()) * 1000 - now.getMilliseconds() + 50;
       } else {
-        // 昼間は1秒ごとに更新
         delay = 1000 - now.getMilliseconds() + 20;
       }
       if (delay < 50) delay = 50;
       clockTimer = setTimeout(scheduleNextClockTick, delay);
     }
 
-    /* --- 2. Web Audio API（iOS 12 Safari互換） --- */
+    /* --- 3. Web Audio API & SpeechSynthesis（iOS 12 Safari互換） --- */
     function initAudio() {
       try {
         var AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -608,6 +966,17 @@
           audioCtx.resume();
         }
         playBeep(880, 0.08, 0.05);
+
+        // iOS Safariの音声合成（Web Speech API）もユーザー操作時にロック解除
+        try {
+          if (window.speechSynthesis && window.SpeechSynthesisUtterance) {
+            var unlockUtter = new window.SpeechSynthesisUtterance("");
+            unlockUtter.lang = "ja-JP";
+            unlockUtter.volume = 0;
+            window.speechSynthesis.speak(unlockUtter);
+          }
+        } catch (se) {}
+
         audioEnabled = true;
         var badge = document.getElementById("badge-audio");
         badge.textContent = "音声: 有効";
@@ -637,6 +1006,7 @@
     function startAlarmSound() {
       if (!audioEnabled || !audioCtx) return;
       stopAlarmSound();
+      stopTrainSequence();
       var step = 0;
       function tick() {
         playBeep(step % 2 === 0 ? 1046 : 784, 0.25, 0.4);
@@ -653,7 +1023,7 @@
       }
     }
 
-    /* --- 3. 気象庁 天気予報JSON取得（夜間は自動取得をスキップ） --- */
+    /* --- 4. 気象庁 天気予報JSON取得（夜間は自動取得をスキップ） --- */
     function weatherCodeToIcon(code) {
       if (!code) return "❓";
       var head = String(code).charAt(0);
@@ -666,7 +1036,6 @@
 
     function fetchWeather(force) {
       if (!force && isNightMode) {
-        // 夜間省電力中は天気の定期通信をスキップ
         return;
       }
       var xhr = new XMLHttpRequest();
@@ -734,7 +1103,7 @@
       document.getElementById("weather-updated").textContent = "最終更新: " + pad2(now.getHours()) + ":" + pad2(now.getMinutes());
     }
 
-    /* --- 4. P2P地震情報 API（履歴取得 + WebSocketリアルタイム監視） --- */
+    /* --- 5. P2P地震情報 API（履歴取得 + WebSocketリアルタイム監視） --- */
     function formatScale(scale) {
       if (scale === -1 || scale === undefined || scale === null) return "-";
       var map = {
@@ -751,7 +1120,6 @@
     }
 
     function fetchQuakeHistory(force) {
-      // 夜間はWebSocket待機のみに絞り、定期RESTポーリングを間引く
       if (!force && isNightMode && ws && ws.readyState === 1) {
         return;
       }
@@ -876,18 +1244,22 @@
       }
     }
 
-    /* --- 5. イベント登録＆初期化 --- */
+    /* --- 6. イベント登録＆初期化 --- */
     document.getElementById("btn-audio").addEventListener("click", initAudio);
     document.getElementById("btn-night").addEventListener("click", function () {
       manualNightOverride = !isNightMode;
       scheduleNextClockTick();
+    });
+    document.getElementById("btn-test-train").addEventListener("click", function () {
+      if (!audioEnabled) initAudio();
+      runTrainAnimation(true);
     });
     document.getElementById("btn-test-eew").addEventListener("click", function () {
       if (!audioEnabled) initAudio();
       triggerEEWAlert("【テスト】緊急地震速報", "これは動作テストです。90秒後または「更新」で通常表示に戻ります。", "test-" + new Date().getTime());
     });
     document.getElementById("btn-reload").addEventListener("click", function () {
-      manualNightOverride = null; // 自動スケジュールに戻す
+      manualNightOverride = null;
       clearEEWAlert();
       scheduleNextClockTick();
       fetchWeather(true);
