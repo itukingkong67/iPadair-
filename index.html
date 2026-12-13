@@ -639,10 +639,11 @@
     var isNightMode = false;
     var manualNightOverride = null; // null: 自動, true: 強制夜間, false: 強制通常
 
-    /* --- 新幹線バリエーション定義（4種類） --- */
+    /* --- 新幹線バリエーション定義（6種類） --- */
     var SHINKANSEN_FLEET = [
       {
         name: "N700S のぞみ（東海道・山陽新幹線）",
+        roofColor: "#f8fafc",
         upperColor: "#f8fafc",
         lowerColor: "#f8fafc",
         stripe1: "#003399",
@@ -652,6 +653,7 @@
       },
       {
         name: "E5系 はやぶさ（東北新幹線）",
+        roofColor: "#00a65a",
         upperColor: "#00a65a",
         lowerColor: "#f1f5f9",
         stripe1: "#ec4899",
@@ -660,91 +662,130 @@
         noseStyle: "e5"
       },
       {
+        name: "E7系 かがやき（北陸新幹線）",
+        roofColor: "#0072bc",     // 空色（ルーフ〜ノーズ上部）
+        upperColor: "#f8fafc",    // アイボリーホワイト
+        lowerColor: "#f8fafc",
+        stripe1: "#0072bc",       // 空色帯
+        stripe2: "#b86e33",       // 銅色帯
+        cabColor: "#0f172a",
+        noseStyle: "e7"
+      },
+      {
+        name: "E6系 こまち（秋田新幹線）",
+        roofColor: "#d91e2a",     // 茜色（ルーフ〜ノーズ上部）
+        upperColor: "#d91e2a",    // 茜色
+        lowerColor: "#f8fafc",    // 飛雲ホワイト
+        stripe1: "#94a3b8",       // アローシルバー帯
+        stripe2: "#64748b",
+        cabColor: "#0f172a",
+        noseStyle: "e5"
+      },
+      {
+        name: "800系 つばめ（九州新幹線）",
+        roofColor: "#f8fafc",     // 白ベース
+        upperColor: "#f8fafc",
+        lowerColor: "#f8fafc",
+        stripe1: "#c8102e",       // 古代漆色・つばめレッド太帯
+        stripe2: "#d4af37",       // 金色細ライン
+        cabColor: "#111827",
+        noseStyle: "800"
+      },
+      {
         name: "923形 ドクターイエロー",
+        roofColor: "#facc15",
         upperColor: "#facc15",
         lowerColor: "#facc15",
         stripe1: "#1d4ed8",
         stripe2: "#1d4ed8",
         cabColor: "#0f172a",
         noseStyle: "n700"
-      },
-      {
-        name: "E7系 かがやき（北陸新幹線）",
-        upperColor: "#f8fafc",
-        lowerColor: "#f8fafc",
-        stripe1: "#0284c7",
-        stripe2: "#b45309",
-        cabColor: "#0f172a",
-        noseStyle: "e7"
       }
     ];
 
     function buildShinkansenSvg(train) {
+      var r = train.roofColor || train.upperColor;
       var u = train.upperColor;
       var l = train.lowerColor;
       var s1 = train.stripe1;
       var s2 = train.stripe2;
       var cab = train.cabColor;
 
+      // 後尾車両（左端）
       var tailCar =
         '<g transform="translate(0, 8)">' +
           '<path d="M8,36 Q0,36 4,24 Q14,8 42,6 L176,6 L176,36 Z" fill="' + u + '" stroke="#475569" stroke-width="1.2"/>' +
+          '<path d="M12,12 Q24,6 42,6 L176,6 L176,12 Z" fill="' + r + '"/>' +
           '<path d="M4,24 L176,24 L176,36 L8,36 Z" fill="' + l + '"/>' +
           '<rect x="14" y="21" width="162" height="3.5" fill="' + s1 + '"/>' +
           '<rect x="20" y="25.5" width="156" height="2" fill="' + s2 + '"/>' +
           '<path d="M24,11 L40,11 L40,17 L18,17 Q20,13 24,11 Z" fill="' + cab + '"/>' +
-          '<rect x="52" y="12" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
-          '<rect x="70" y="12" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
-          '<rect x="88" y="12" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
-          '<rect x="106" y="12" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
-          '<rect x="124" y="12" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
-          '<rect x="142" y="12" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="52" y="13" width="12" height="6.5" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="70" y="13" width="12" height="6.5" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="88" y="13" width="12" height="6.5" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="106" y="13" width="12" height="6.5" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="124" y="13" width="12" height="6.5" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="142" y="13" width="12" height="6.5" rx="1.5" fill="#1e293b"/>' +
           '<circle cx="10" cy="29" r="2.2" fill="#ef4444"/>' +
           '<rect x="28" y="36" width="128" height="4" rx="2" fill="#334155"/>' +
         '</g>';
 
+      // 中間車両（パンタグラフ＋屋根帯付き）
       var midCar =
         '<g transform="translate(180, 0)">' +
           '<polyline points="72,14 84,5 96,14" fill="none" stroke="#94a3b8" stroke-width="1.8"/>' +
           '<line x1="76" y1="5" x2="92" y2="5" stroke="#e2e8f0" stroke-width="2"/>' +
           '<rect x="0" y="14" width="176" height="30" rx="2" fill="' + u + '" stroke="#475569" stroke-width="1.2"/>' +
+          '<rect x="0" y="14" width="176" height="6" rx="1" fill="' + r + '"/>' +
           '<rect x="0" y="32" width="176" height="12" fill="' + l + '"/>' +
           '<rect x="0" y="29" width="176" height="3.5" fill="' + s1 + '"/>' +
           '<rect x="0" y="33.5" width="176" height="2" fill="' + s2 + '"/>' +
-          '<rect x="14" y="20" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
-          '<rect x="32" y="20" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
-          '<rect x="50" y="20" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
-          '<rect x="68" y="20" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
-          '<rect x="86" y="20" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
-          '<rect x="104" y="20" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
-          '<rect x="122" y="20" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
-          '<rect x="140" y="20" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
-          '<rect x="158" y="20" width="10" height="7" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="14" y="21" width="12" height="6.5" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="32" y="21" width="12" height="6.5" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="50" y="21" width="12" height="6.5" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="68" y="21" width="12" height="6.5" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="86" y="21" width="12" height="6.5" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="104" y="21" width="12" height="6.5" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="122" y="21" width="12" height="6.5" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="140" y="21" width="12" height="6.5" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="158" y="21" width="10" height="6.5" rx="1.5" fill="#1e293b"/>' +
           '<rect x="16" y="44" width="144" height="4" rx="2" fill="#334155"/>' +
         '</g>';
 
+      // 先頭車両（車種ごとのノーズ＆屋根ライン）
       var nosePath = 'M0,6 L126,6 Q160,6 184,26 Q192,33 186,36 L0,36 Z';
+      var roofPath = 'M0,6 L126,6 Q146,6 164,14 L0,14 Z';
       var cabPath = 'M130,10 L152,10 Q162,12 167,18 L130,18 Z';
+
       if (train.noseStyle === "e5") {
         nosePath = 'M0,6 L112,6 Q156,7 190,28 Q196,33 190,36 L0,36 Z';
+        roofPath = 'M0,6 L112,6 Q144,7 170,18 L0,18 Z';
         cabPath = 'M118,10 L144,10 Q154,12 158,18 L118,18 Z';
       } else if (train.noseStyle === "e7") {
+        // E7系：屋根の空色がワンモーションラインに沿って先端まで伸びる
         nosePath = 'M0,6 L132,6 Q164,8 186,25 Q192,32 186,36 L0,36 Z';
-        cabPath = 'M134,10 L156,10 Q166,13 170,18 L134,18 Z';
+        roofPath = 'M0,6 L132,6 Q164,8 186,25 L168,25 Q148,13 128,12 L0,12 Z';
+        cabPath = 'M134,11 L156,11 Q166,14 170,19 L134,19 Z';
+      } else if (train.noseStyle === "800") {
+        // 800系：やや丸みのある流線形ノーズ＋先頭赤帯
+        nosePath = 'M0,6 L136,6 Q168,8 184,26 Q190,33 184,36 L0,36 Z';
+        roofPath = 'M0,6 L136,6 Q152,7 166,12 L0,12 Z';
+        cabPath = 'M138,10 L158,10 Q168,13 172,18 L138,18 Z';
       }
 
       var headCar =
         '<g transform="translate(360, 8)">' +
           '<path d="' + nosePath + '" fill="' + u + '" stroke="#475569" stroke-width="1.2"/>' +
           '<path d="M0,24 L182,24 Q190,31 186,36 L0,36 Z" fill="' + l + '"/>' +
+          '<path d="' + roofPath + '" fill="' + r + '"/>' +
           '<rect x="0" y="21" width="174" height="3.5" fill="' + s1 + '"/>' +
           '<rect x="0" y="25.5" width="168" height="2" fill="' + s2 + '"/>' +
           '<path d="' + cabPath + '" fill="' + cab + '"/>' +
-          '<rect x="14" y="12" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
-          '<rect x="32" y="12" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
-          '<rect x="50" y="12" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
-          '<rect x="68" y="12" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
-          '<rect x="86" y="12" width="12" height="7" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="14" y="13" width="12" height="6.5" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="32" y="13" width="12" height="6.5" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="50" y="13" width="12" height="6.5" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="68" y="13" width="12" height="6.5" rx="1.5" fill="#1e293b"/>' +
+          '<rect x="86" y="13" width="12" height="6.5" rx="1.5" fill="#1e293b"/>' +
           '<circle cx="176" cy="29" r="3" fill="#fef08a"/>' +
           '<rect x="16" y="36" width="144" height="4" rx="2" fill="#334155"/>' +
         '</g>';
@@ -834,7 +875,7 @@
       if (!CONFIG.TRAIN_CHIME_ENABLED || !audioEnabled || !audioCtx || isEEWActive) return;
       stopCrossingSound();
       var strikes = 0;
-      var maxStrikes = 18; // 警告中〜通過終了まで約8秒間（450ms × 18回）
+      var maxStrikes = 18;
       playCrossingStrike();
       strikes++;
       crossingTimer = setInterval(function () {
@@ -887,7 +928,6 @@
       }
       var train = SHINKANSEN_FLEET[idx];
 
-      // ステップ1: 通過前の警告表示＋踏切音＋警告アナウンス
       var stage = document.getElementById("train-stage");
       document.getElementById("train-label").textContent = "⚠️ " + CONFIG.TRAIN_WARNING_TEXT;
       document.getElementById("train-consist").innerHTML = buildShinkansenSvg(train);
@@ -896,7 +936,6 @@
       startCrossingSound();
       speakWarning(CONFIG.TRAIN_WARNING_TEXT);
 
-      // ステップ2: アナウンス後に新幹線を通過させる
       trainDelayTimer = setTimeout(function () {
         if (isEEWActive) return;
         document.getElementById("train-label").textContent = train.name + " 通過中";
@@ -928,7 +967,6 @@
       document.getElementById("clock-date").textContent =
         now.getFullYear() + "年" + (now.getMonth() + 1) + "月" + now.getDate() + "日（" + days[now.getDay()] + "）";
 
-      // 毎時00分に新幹線アニメーションを実行（1時間に1回のみ発火）
       if (m === 0 && lastTrainHour !== h) {
         lastTrainHour = h;
         runTrainAnimation(false);
@@ -967,7 +1005,6 @@
         }
         playBeep(880, 0.08, 0.05);
 
-        // iOS Safariの音声合成（Web Speech API）もユーザー操作時にロック解除
         try {
           if (window.speechSynthesis && window.SpeechSynthesisUtterance) {
             var unlockUtter = new window.SpeechSynthesisUtterance("");
