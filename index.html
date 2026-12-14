@@ -623,15 +623,14 @@
       TRAIN_PASS_DELAY_MS: 3200         // 警告アナウンス開始から新幹線が通過し始めるまでの待機時間(ms)
     };
 
-    var audioCtx = null;
     var audioEnabled = false;
+    var crossingAudio = null;
+    var eewAudio = null;
     var ws = null;
     var eewTimer = null;
     var clockTimer = null;
     var trainDelayTimer = null;
     var trainEndTimer = null;
-    var crossingTimer = null;
-    var alarmInterval = null;
     var lastAlertId = "";
     var lastTrainHour = -1;
     var trainTestIndex = 0;
@@ -793,6 +792,176 @@
         tailCar + gangways + midCar + headCar + '</svg>';
     }
 
+    /* =====================================================================
+     * 高品質PCM WAV生成（iOS 12 Safari Web Audioのプツプツ音を完全回避）
+     * CoreAudio (<audio>) 経由で再生するため、ノード生成やJSタイマー揺らぎの影響を受けない
+     * ===================================================================== */
+    function buildWavDataUri(samples, sampleRate) {
+      var numSamples = samples.length;
+      var dataBytes = numSamples * 2;
+      var totalBytes = 44 + dataBytes;
+      var buf = new Uint8Array(totalBytes);
+
+      function writeStr(offset, s) {
+        for (var i = 0; i < s.length; i++) {
+          buf[offset + i] = s.charCodeAt(i);
+        }
+      }
+      function writeU32(offset, v) {
+        buf[offset] = v & 0xff;
+        buf[offset + 1] = (v >> 8) & 0xff;
+        buf[offset + 2] = (v >> 16) & 0xff;
+        buf[offset + 3] = (v >> 24) & 0xff;
+      }
+      function writeU16(offset, v) {
+        buf[offset] = v & 0xff;
+        buf[offset + 1] = (v >> 8) & 0xff;
+      }
+
+      writeStr(0, "RIFF");
+      writeU32(4, 36 + dataBytes);
+      writeStr(8, "WAVE");
+      writeStr(12, "fmt ");
+      writeU32(16, 16);
+      writeU16(20, 1);              // PCM
+      writeU16(22, 1);              // モノラル
+      writeU32(24, sampleRate);
+      writeU32(28, sampleRate * 2);
+      writeU16(32, 2);
+      writeU16(34, 16);             // 16-bit
+      writeStr(36, "data");
+      writeU32(40, dataBytes);
+
+      for (var i = 0; i < numSamples; i++) {
+        var val = samples[i];
+        if (val > 1) val = 1;
+        if (val < -1) val = -1;
+        var s = Math.round(val * 32767);
+        if (s < 0) s = 65536 + s;
+        buf[44 + i * 2] = s & 0xff;
+        buf[44 + i * 2 + 1] = (s >> 8) & 0xff;
+      }
+
+      var chunks = [];
+      var chunkSize = 8192;
+      for (var offset = 0; offset < buf.length; offset += chunkSize) {
+        var end = Math.min(offset + chunkSize, buf.length);
+        var sliceStr = "";
+        for (var j = offset; j < end; j++) {
+          sliceStr += String.fromCharCode(buf[j]);
+        }
+        chunks.push(sliceStr);
+      }
+      return "data:audio/wav;base64," + btoa(chunks.join(""));
+    }
+
+    function createCrossingWavUri() {
+      var sr = 22050;
+      var totalSec = 5.4;
+      var len = Math.floor(sr * totalSec);
+      var samples = new Float32Array(len);
+      var intervalSec = 0.45;
+      var strikeDur = 0.36;
+      var numStrikes = 11;
+      var attackSec = 0.015;
+      var releaseSec = 0.04;
+
+      for (var k = 0; k < numStrikes; k++) {
+        var startIdx = Math.floor(k * intervalSec * sr);
+        var durSamples = Math.floor(strikeDur * sr);
+        for (var n = 0; n < durSamples; n++) {
+          var idx = startIdx + n;
+          if (idx >= len) break;
+          var t = n / sr;
+          var env = 1.0;
+          if (t < attackSec) {
+            env = 0.5 * (1 - Math.cos(Math.PI * t / attackSec));
+          } else {
+            env = Math.exp(-7.5 * (t - attackSec));
+            if (t > strikeDur - releaseSec) {
+              var rt = (strikeDur - t) / releaseSec;
+              if (rt < 0) rt = 0;
+              env *= 0.5 * (1 - Math.cos(Math.PI * rt));
+            }
+          }
+          var wave = Math.sin(2 * Math.PI * 700 * t) + Math.sin(2 * Math.PI * 755 * t);
+          samples[idx] += 0.14 * env * wave;
+        }
+      }
+      return buildWavDataUri(samples, sr);
+    }
+
+    function createEewWavUri() {
+      var sr = 22050;
+      var totalSec = 0.70;
+      var len = Math.floor(sr * totalSec);
+      var samples = new Float32Array(len);
+
+      function addTone(startSec, durSec, freq, amp) {
+        var startIdx = Math.floor(startSec * sr);
+        var durSamples = Math.floor(durSec * sr);
+        var fade = 0.018;
+        for (var n = 0; n < durSamples; n++) {
+          var idx = startIdx + n;
+          if (idx >= len) break;
+          var t = n / sr;
+          var env = 1.0;
+          if (t < fade) {
+            env = 0.5 * (1 - Math.cos(Math.PI * t / fade));
+          } else if (t > durSec - fade) {
+            var rt = (durSec - t) / fade;
+            if (rt < 0) rt = 0;
+            env = 0.5 * (1 - Math.cos(Math.PI * rt));
+          }
+          samples[idx] += amp * env * Math.sin(2 * Math.PI * freq * t);
+        }
+      }
+
+      addTone(0.00, 0.25, 1046, 0.32);
+      addTone(0.35, 0.25, 784, 0.32);
+      return buildWavDataUri(samples, sr);
+    }
+
+    function initAudioElements() {
+      try {
+        crossingAudio = new Audio();
+        crossingAudio.preload = "auto";
+        crossingAudio.src = createCrossingWavUri();
+
+        eewAudio = new Audio();
+        eewAudio.preload = "auto";
+        eewAudio.loop = true;
+        eewAudio.src = createEewWavUri();
+      } catch (e) {}
+    }
+
+    function unlockHtmlAudio(el) {
+      if (!el) return;
+      try {
+        el.muted = true;
+        var p = el.play();
+        if (p && typeof p.then === "function") {
+          p.then(function () {
+            el.pause();
+            el.currentTime = 0;
+            el.muted = false;
+          }, function () {
+            el.muted = false;
+          });
+        } else {
+          setTimeout(function () {
+            try {
+              el.pause();
+              el.currentTime = 0;
+              el.muted = false;
+            } catch (e2) {}
+          }, 60);
+        }
+      } catch (e) {
+        el.muted = false;
+      }
+    }
+
     /* --- 0. 夜間省電力モード判定 --- */
     function checkNightSchedule() {
       if (manualNightOverride !== null) {
@@ -839,61 +1008,27 @@
           utter.lang = "ja-JP";
           utter.rate = 1.0;
           utter.pitch = 1.0;
-          // 踏切音と重なった際の音割れを防ぐため音量を0.85に調整
           utter.volume = 0.85;
           window.speechSynthesis.speak(utter);
         }
       } catch (e) {}
     }
 
-    function playCrossingStrike() {
-      if (!audioCtx || isEEWActive) return;
+    function startCrossingSound() {
+      if (!CONFIG.TRAIN_CHIME_ENABLED || !audioEnabled || !crossingAudio || isEEWActive) return;
       try {
-        // 25msのルックアヘッドを取り、iOS 12のオーディオバッファ境界でのプツプツ音を防止
-        var t0 = audioCtx.currentTime + 0.025;
-        var freqs = [700, 755];
-        for (var i = 0; i < freqs.length; i++) {
-          var osc = audioCtx.createOscillator();
-          var gain = audioCtx.createGain();
-          osc.type = "sine";
-          osc.frequency.value = freqs[i];
-
-          // 0から滑らかに立ち上げ、最後はlinearRampで完全に0へ落としてから停止
-          gain.gain.setValueAtTime(0, t0);
-          gain.gain.linearRampToValueAtTime(0.08, t0 + 0.015);
-          gain.gain.exponentialRampToValueAtTime(0.002, t0 + 0.34);
-          gain.gain.linearRampToValueAtTime(0, t0 + 0.37);
-
-          osc.connect(gain);
-          gain.connect(audioCtx.destination);
-          osc.start(t0);
-          osc.stop(t0 + 0.39);
-        }
+        crossingAudio.muted = false;
+        crossingAudio.currentTime = 0;
+        crossingAudio.play();
       } catch (e) {}
     }
 
-    function startCrossingSound() {
-      if (!CONFIG.TRAIN_CHIME_ENABLED || !audioEnabled || !audioCtx || isEEWActive) return;
-      stopCrossingSound();
-      var strikes = 0;
-      var maxStrikes = 18;
-      playCrossingStrike();
-      strikes++;
-      crossingTimer = setInterval(function () {
-        if (strikes >= maxStrikes || isEEWActive) {
-          stopCrossingSound();
-          return;
-        }
-        playCrossingStrike();
-        strikes++;
-      }, 450);
-    }
-
     function stopCrossingSound() {
-      if (crossingTimer) {
-        clearInterval(crossingTimer);
-        crossingTimer = null;
-      }
+      if (!crossingAudio) return;
+      try {
+        crossingAudio.pause();
+        crossingAudio.currentTime = 0;
+      } catch (e) {}
     }
 
     function stopTrainSequence() {
@@ -934,7 +1069,8 @@
       document.getElementById("train-consist").innerHTML = buildShinkansenSvg(train);
       stage.className = "train-stage warning";
 
-      startCrossingSound();
+      // まず警告アナウンスを再生し、新幹線通過開始と同時に踏切音を再生する
+      // （iOS 12でのSpeechSynthesisと踏切音の同時ミキシング負荷・ノイズを軽減）
       speakWarning(CONFIG.TRAIN_WARNING_TEXT);
 
       trainDelayTimer = setTimeout(function () {
@@ -943,10 +1079,11 @@
         stage.className = "train-stage";
         void stage.offsetWidth;
         stage.className = "train-stage running";
+        startCrossingSound();
 
         trainEndTimer = setTimeout(function () {
           stopTrainSequence();
-        }, 5500);
+        }, 5600);
       }, CONFIG.TRAIN_PASS_DELAY_MS);
     }
 
@@ -990,21 +1127,11 @@
       clockTimer = setTimeout(scheduleNextClockTick, delay);
     }
 
-    /* --- 3. Web Audio API & SpeechSynthesis（iOS 12 Safari互換・クリックノイズ対策済み） --- */
-    function initAudio() {
+    /* --- 3. 音声ロック解除（iOS 12 Safari CoreAudio + SpeechSynthesis） --- */
+    function initAudio(skipCrossingUnlock, skipEewUnlock) {
       try {
-        var AudioContextClass = window.AudioContext || window.webkitAudioContext;
-        if (!AudioContextClass) {
-          alert("このブラウザは音声再生に対応していません。");
-          return;
-        }
-        if (!audioCtx) {
-          audioCtx = new AudioContextClass();
-        }
-        if (audioCtx.state === "suspended") {
-          audioCtx.resume();
-        }
-        playBeep(880, 0.08, 0.05);
+        if (!skipCrossingUnlock) unlockHtmlAudio(crossingAudio);
+        if (!skipEewUnlock) unlockHtmlAudio(eewAudio);
 
         try {
           if (window.speechSynthesis && window.SpeechSynthesisUtterance) {
@@ -1025,50 +1152,22 @@
       }
     }
 
-    function playBeep(freq, duration, volume) {
-      if (!audioCtx) return;
+    function startAlarmSound() {
+      if (!audioEnabled || !eewAudio) return;
+      stopTrainSequence();
       try {
-        // 25msのルックアヘッドを取り、波形立ち上がり時のクリックノイズを防止
-        var t0 = audioCtx.currentTime + 0.025;
-        var osc = audioCtx.createOscillator();
-        var gain = audioCtx.createGain();
-        osc.type = "triangle";
-        osc.frequency.value = freq;
-
-        var fadeIn = 0.015;
-        var sustainEnd = duration - 0.035;
-        if (sustainEnd < fadeIn) sustainEnd = fadeIn;
-
-        gain.gain.setValueAtTime(0, t0);
-        gain.gain.linearRampToValueAtTime(volume, t0 + fadeIn);
-        gain.gain.setValueAtTime(volume, t0 + sustainEnd);
-        gain.gain.linearRampToValueAtTime(0, t0 + duration);
-
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start(t0);
-        osc.stop(t0 + duration + 0.02);
+        eewAudio.muted = false;
+        eewAudio.currentTime = 0;
+        eewAudio.play();
       } catch (e) {}
     }
 
-    function startAlarmSound() {
-      if (!audioEnabled || !audioCtx) return;
-      stopAlarmSound();
-      stopTrainSequence();
-      var step = 0;
-      function tick() {
-        playBeep(step % 2 === 0 ? 1046 : 784, 0.25, 0.28);
-        step++;
-      }
-      tick();
-      alarmInterval = setInterval(tick, 350);
-    }
-
     function stopAlarmSound() {
-      if (alarmInterval) {
-        clearInterval(alarmInterval);
-        alarmInterval = null;
-      }
+      if (!eewAudio) return;
+      try {
+        eewAudio.pause();
+        eewAudio.currentTime = 0;
+      } catch (e) {}
     }
 
     /* --- 4. 気象庁 天気予報JSON取得（夜間は自動取得をスキップ） --- */
@@ -1293,17 +1392,21 @@
     }
 
     /* --- 6. イベント登録＆初期化 --- */
-    document.getElementById("btn-audio").addEventListener("click", initAudio);
+    initAudioElements();
+
+    document.getElementById("btn-audio").addEventListener("click", function () {
+      initAudio(false, false);
+    });
     document.getElementById("btn-night").addEventListener("click", function () {
       manualNightOverride = !isNightMode;
       scheduleNextClockTick();
     });
     document.getElementById("btn-test-train").addEventListener("click", function () {
-      if (!audioEnabled) initAudio();
+      if (!audioEnabled) initAudio(false, false);
       runTrainAnimation(true);
     });
     document.getElementById("btn-test-eew").addEventListener("click", function () {
-      if (!audioEnabled) initAudio();
+      if (!audioEnabled) initAudio(false, true);
       triggerEEWAlert("【テスト】緊急地震速報", "これは動作テストです。90秒後または「更新」で通常表示に戻ります。", "test-" + new Date().getTime());
     });
     document.getElementById("btn-reload").addEventListener("click", function () {
