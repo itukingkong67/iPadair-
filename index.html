@@ -663,31 +663,31 @@
       },
       {
         name: "E7系 かがやき（北陸新幹線）",
-        roofColor: "#0072bc",     // 空色（ルーフ〜ノーズ上部）
-        upperColor: "#f8fafc",    // アイボリーホワイト
+        roofColor: "#0072bc",
+        upperColor: "#f8fafc",
         lowerColor: "#f8fafc",
-        stripe1: "#0072bc",       // 空色帯
-        stripe2: "#b86e33",       // 銅色帯
+        stripe1: "#0072bc",
+        stripe2: "#b86e33",
         cabColor: "#0f172a",
         noseStyle: "e7"
       },
       {
         name: "E6系 こまち（秋田新幹線）",
-        roofColor: "#d91e2a",     // 茜色（ルーフ〜ノーズ上部）
-        upperColor: "#d91e2a",    // 茜色
-        lowerColor: "#f8fafc",    // 飛雲ホワイト
-        stripe1: "#94a3b8",       // アローシルバー帯
+        roofColor: "#d91e2a",
+        upperColor: "#d91e2a",
+        lowerColor: "#f8fafc",
+        stripe1: "#94a3b8",
         stripe2: "#64748b",
         cabColor: "#0f172a",
         noseStyle: "e5"
       },
       {
         name: "800系 つばめ（九州新幹線）",
-        roofColor: "#f8fafc",     // 白ベース
+        roofColor: "#f8fafc",
         upperColor: "#f8fafc",
         lowerColor: "#f8fafc",
-        stripe1: "#c8102e",       // 古代漆色・つばめレッド太帯
-        stripe2: "#d4af37",       // 金色細ライン
+        stripe1: "#c8102e",
+        stripe2: "#d4af37",
         cabColor: "#111827",
         noseStyle: "800"
       },
@@ -711,7 +711,6 @@
       var s2 = train.stripe2;
       var cab = train.cabColor;
 
-      // 後尾車両（左端）
       var tailCar =
         '<g transform="translate(0, 8)">' +
           '<path d="M8,36 Q0,36 4,24 Q14,8 42,6 L176,6 L176,36 Z" fill="' + u + '" stroke="#475569" stroke-width="1.2"/>' +
@@ -730,7 +729,6 @@
           '<rect x="28" y="36" width="128" height="4" rx="2" fill="#334155"/>' +
         '</g>';
 
-      // 中間車両（パンタグラフ＋屋根帯付き）
       var midCar =
         '<g transform="translate(180, 0)">' +
           '<polyline points="72,14 84,5 96,14" fill="none" stroke="#94a3b8" stroke-width="1.8"/>' +
@@ -752,7 +750,6 @@
           '<rect x="16" y="44" width="144" height="4" rx="2" fill="#334155"/>' +
         '</g>';
 
-      // 先頭車両（車種ごとのノーズ＆屋根ライン）
       var nosePath = 'M0,6 L126,6 Q160,6 184,26 Q192,33 186,36 L0,36 Z';
       var roofPath = 'M0,6 L126,6 Q146,6 164,14 L0,14 Z';
       var cabPath = 'M130,10 L152,10 Q162,12 167,18 L130,18 Z';
@@ -762,12 +759,10 @@
         roofPath = 'M0,6 L112,6 Q144,7 170,18 L0,18 Z';
         cabPath = 'M118,10 L144,10 Q154,12 158,18 L118,18 Z';
       } else if (train.noseStyle === "e7") {
-        // E7系：屋根の空色がワンモーションラインに沿って先端まで伸びる
         nosePath = 'M0,6 L132,6 Q164,8 186,25 Q192,32 186,36 L0,36 Z';
         roofPath = 'M0,6 L132,6 Q164,8 186,25 L168,25 Q148,13 128,12 L0,12 Z';
         cabPath = 'M134,11 L156,11 Q166,14 170,19 L134,19 Z';
       } else if (train.noseStyle === "800") {
-        // 800系：やや丸みのある流線形ノーズ＋先頭赤帯
         nosePath = 'M0,6 L136,6 Q168,8 184,26 Q190,33 184,36 L0,36 Z';
         roofPath = 'M0,6 L136,6 Q152,7 166,12 L0,12 Z';
         cabPath = 'M138,10 L158,10 Q168,13 172,18 L138,18 Z';
@@ -844,7 +839,8 @@
           utter.lang = "ja-JP";
           utter.rate = 1.0;
           utter.pitch = 1.0;
-          utter.volume = 1.0;
+          // 踏切音と重なった際の音割れを防ぐため音量を0.85に調整
+          utter.volume = 0.85;
           window.speechSynthesis.speak(utter);
         }
       } catch (e) {}
@@ -853,20 +849,25 @@
     function playCrossingStrike() {
       if (!audioCtx || isEEWActive) return;
       try {
-        var now = audioCtx.currentTime;
+        // 25msのルックアヘッドを取り、iOS 12のオーディオバッファ境界でのプツプツ音を防止
+        var t0 = audioCtx.currentTime + 0.025;
         var freqs = [700, 755];
         for (var i = 0; i < freqs.length; i++) {
           var osc = audioCtx.createOscillator();
           var gain = audioCtx.createGain();
           osc.type = "sine";
           osc.frequency.value = freqs[i];
-          gain.gain.setValueAtTime(0.001, now);
-          gain.gain.linearRampToValueAtTime(0.11, now + 0.01);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+
+          // 0から滑らかに立ち上げ、最後はlinearRampで完全に0へ落としてから停止
+          gain.gain.setValueAtTime(0, t0);
+          gain.gain.linearRampToValueAtTime(0.08, t0 + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.002, t0 + 0.34);
+          gain.gain.linearRampToValueAtTime(0, t0 + 0.37);
+
           osc.connect(gain);
           gain.connect(audioCtx.destination);
-          osc.start(now);
-          osc.stop(now + 0.38);
+          osc.start(t0);
+          osc.stop(t0 + 0.39);
         }
       } catch (e) {}
     }
@@ -989,7 +990,7 @@
       clockTimer = setTimeout(scheduleNextClockTick, delay);
     }
 
-    /* --- 3. Web Audio API & SpeechSynthesis（iOS 12 Safari互換） --- */
+    /* --- 3. Web Audio API & SpeechSynthesis（iOS 12 Safari互換・クリックノイズ対策済み） --- */
     function initAudio() {
       try {
         var AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -1027,16 +1028,26 @@
     function playBeep(freq, duration, volume) {
       if (!audioCtx) return;
       try {
+        // 25msのルックアヘッドを取り、波形立ち上がり時のクリックノイズを防止
+        var t0 = audioCtx.currentTime + 0.025;
         var osc = audioCtx.createOscillator();
         var gain = audioCtx.createGain();
         osc.type = "triangle";
         osc.frequency.value = freq;
-        gain.gain.setValueAtTime(volume, audioCtx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+
+        var fadeIn = 0.015;
+        var sustainEnd = duration - 0.035;
+        if (sustainEnd < fadeIn) sustainEnd = fadeIn;
+
+        gain.gain.setValueAtTime(0, t0);
+        gain.gain.linearRampToValueAtTime(volume, t0 + fadeIn);
+        gain.gain.setValueAtTime(volume, t0 + sustainEnd);
+        gain.gain.linearRampToValueAtTime(0, t0 + duration);
+
         osc.connect(gain);
         gain.connect(audioCtx.destination);
-        osc.start(audioCtx.currentTime);
-        osc.stop(audioCtx.currentTime + duration);
+        osc.start(t0);
+        osc.stop(t0 + duration + 0.02);
       } catch (e) {}
     }
 
@@ -1046,7 +1057,7 @@
       stopTrainSequence();
       var step = 0;
       function tick() {
-        playBeep(step % 2 === 0 ? 1046 : 784, 0.25, 0.4);
+        playBeep(step % 2 === 0 ? 1046 : 784, 0.25, 0.28);
         step++;
       }
       tick();
