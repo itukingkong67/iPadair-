@@ -1266,21 +1266,108 @@
       return "shindo-low";
     }
 
+    function setQuakeMessage(msg) {
+      var container = document.getElementById("quake-list");
+      if (container) {
+        container.innerHTML = '<div style="color:#f2cc60; font-size:13px; line-height:1.5;">' + escapeHtml(msg) + '</div>';
+      }
+    }
+
+    function formatJmaMaxi(maxi) {
+      if (!maxi) return { label: "-", cls: "shindo-low" };
+      var map = {
+        "1": { label: "1", cls: "shindo-low" },
+        "2": { label: "2", cls: "shindo-low" },
+        "3": { label: "3", cls: "shindo-mid" },
+        "4": { label: "4", cls: "shindo-mid" },
+        "5-": { label: "5弱", cls: "shindo-high" },
+        "5+": { label: "5強", cls: "shindo-high" },
+        "6-": { label: "6弱", cls: "shindo-high" },
+        "6+": { label: "6強", cls: "shindo-high" },
+        "7": { label: "7", cls: "shindo-high" }
+      };
+      return map[String(maxi)] || { label: String(maxi), cls: "shindo-low" };
+    }
+
+    function fetchJmaQuakeHistoryFallback(reason) {
+      var xhr = new XMLHttpRequest();
+      var url = "https://www.jma.go.jp/bosai/quake/data/list.json?_=" + new Date().getTime();
+      xhr.open("GET", url, true);
+      xhr.timeout = 10000;
+      xhr.onreadystatechange = function () {
+        if (xhr.readyState !== 4) return;
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            var list = JSON.parse(xhr.responseText);
+            renderJmaQuakeList(list);
+          } catch (e) {
+            setQuakeMessage("履歴の解析に失敗しました（" + reason + " / JMA解析エラー: " + e.message + "）");
+          }
+        } else {
+          setQuakeMessage("履歴を取得できませんでした（P2P: " + reason + " / 気象庁: HTTP " + xhr.status + "）");
+        }
+      };
+      xhr.ontimeout = function () {
+        setQuakeMessage("履歴取得がタイムアウトしました（P2P: " + reason + " / 気象庁: 応答なし）");
+      };
+      xhr.send();
+    }
+
+    function renderJmaQuakeList(list) {
+      var container = document.getElementById("quake-list");
+      if (!list || !list.length) {
+        container.innerHTML = '<div style="color:#8b949e; font-size:14px;">直近の地震情報はありません</div>';
+        return;
+      }
+      var html = "";
+      var count = 0;
+      for (var i = 0; i < list.length && count < 6; i++) {
+        var item = list[i];
+        if (!item) continue;
+        var place = item.anm || item.ttl || "震源調査中";
+        var mag = (item.mag !== undefined && item.mag !== null && item.mag !== "") ? "M" + item.mag : "M-";
+        var rawTime = item.at || item.rdt || "";
+        var timeStr = String(rawTime).replace(/^\d{4}-/, "").replace(/T/, " ").replace(/:\d{2}[+\-].*$/, "").replace(/-/g, "/");
+        var maxiInfo = formatJmaMaxi(item.maxi);
+
+        html += '<div class="quake-item">' +
+                  '<div class="shindo-box ' + maxiInfo.cls + '">' +
+                    '<span class="shindo-label">最大震度</span>' +
+                    '<span class="shindo-val">' + escapeHtml(maxiInfo.label) + '</span>' +
+                  '</div>' +
+                  '<div class="quake-info">' +
+                    '<div class="quake-place">' + escapeHtml(place) + '</div>' +
+                    '<div class="quake-meta">' + escapeHtml(timeStr) + ' ・ ' + escapeHtml(mag) + '（気象庁）</div>' +
+                  '</div>' +
+                '</div>';
+        count++;
+      }
+      container.innerHTML = html || '<div style="color:#8b949e; font-size:14px;">表示できる地震履歴がありません</div>';
+    }
+
     function fetchQuakeHistory(force) {
       if (!force && isNightMode && ws && ws.readyState === 1) {
         return;
       }
       var xhr = new XMLHttpRequest();
-      var url = "https://api.p2pquake.net/v2/history?codes=551&limit=6&_=" + new Date().getTime();
+      var url = "https://api.p2pquake.net/v2/history?codes=551&limit=6";
       xhr.open("GET", url, true);
+      xhr.timeout = 8000;
       xhr.onreadystatechange = function () {
         if (xhr.readyState !== 4) return;
         if (xhr.status >= 200 && xhr.status < 300) {
           try {
             var list = JSON.parse(xhr.responseText);
             renderQuakeList(list);
-          } catch (e) {}
+          } catch (e) {
+            fetchJmaQuakeHistoryFallback("JSON解析エラー");
+          }
+        } else {
+          fetchJmaQuakeHistoryFallback("HTTP " + xhr.status);
         }
+      };
+      xhr.ontimeout = function () {
+        fetchJmaQuakeHistoryFallback("タイムアウト");
       };
       xhr.send();
     }
@@ -1292,14 +1379,16 @@
         return;
       }
       var html = "";
+      var rendered = 0;
       for (var i = 0; i < list.length; i++) {
         var item = list[i];
-        if (!item.earthquake) continue;
+        if (!item || !item.earthquake) continue;
         var eq = item.earthquake;
         var hypo = eq.hypocenter || {};
         var place = hypo.name || "震源調査中";
-        var mag = (hypo.magnitude !== undefined && hypo.magnitude !== -1) ? "M" + hypo.magnitude.toFixed(1) : "M-";
-        var timeStr = (eq.time || "").replace(/^\d{4}\//, "").replace(/:\d{2}$/, "");
+        var magVal = hypo.magnitude;
+        var mag = (typeof magVal === "number" && !isNaN(magVal) && magVal !== -1) ? "M" + magVal.toFixed(1) : "M-";
+        var timeStr = String(eq.time || "").replace(/^\d{4}\//, "").replace(/:\d{2}$/, "");
         var scaleLabel = formatScale(eq.maxScale);
         var cls = scaleClass(eq.maxScale);
 
@@ -1313,8 +1402,13 @@
                     '<div class="quake-meta">' + escapeHtml(timeStr) + ' ・ ' + mag + '</div>' +
                   '</div>' +
                 '</div>';
+        rendered++;
       }
-      container.innerHTML = html;
+      if (rendered === 0) {
+        fetchJmaQuakeHistoryFallback("履歴データ空");
+      } else {
+        container.innerHTML = html;
+      }
     }
 
     function escapeHtml(str) {
